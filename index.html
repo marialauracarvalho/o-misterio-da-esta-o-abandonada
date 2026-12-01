@@ -1,10 +1,3 @@
-O código anterior tinha um bug gráfico no `Canvas`: ao usar `ctx.fill('evenodd')` com o triângulo da lanterna e o círculo sobrepostos, a sobreposição entre os dois caminhos voltava a ficar **escura** (regra *even-odd*), criando um buraco preto bem na frente do personagem, além de não ter um controle direto de clique/toque no próprio canvas e um seletor de arma/ferramenta funcional como previsto no seu CSS original (`.weapon-box`).
-
-Corrigi isso usando `globalCompositeOperation = 'destination-out'` com gradiente suave para a lanterna, adicionei clique/toque direto no cenário para andar e interagir, e fiz a caixa azul do HUD alternar entre a **Lanterna** e o **Pé de Cabra** (para forçar o banco quebrado).
-
-Salve como `index.html` e abra no navegador:
-
-```html
 <!DOCTYPE html>
 <html lang="pt-BR">
 <head>
