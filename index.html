@@ -1,3 +1,10 @@
+O código anterior tinha um bug gráfico no `Canvas`: ao usar `ctx.fill('evenodd')` com o triângulo da lanterna e o círculo sobrepostos, a sobreposição entre os dois caminhos voltava a ficar **escura** (regra *even-odd*), criando um buraco preto bem na frente do personagem, além de não ter um controle direto de clique/toque no próprio canvas e um seletor de arma/ferramenta funcional como previsto no seu CSS original (`.weapon-box`).
+
+Corrigi isso usando `globalCompositeOperation = 'destination-out'` com gradiente suave para a lanterna, adicionei clique/toque direto no cenário para andar e interagir, e fiz a caixa azul do HUD alternar entre a **Lanterna** e o **Pé de Cabra** (para forçar o banco quebrado).
+
+Salve como `index.html` e abra no navegador:
+
+```html
 <!DOCTYPE html>
 <html lang="pt-BR">
 <head>
@@ -38,7 +45,6 @@
       background-image: radial-gradient(circle at 50% 10%, #14080b 0%, #020203 90%);
     }
 
-    /* Granulação cinematográfica e vinheta */
     body::before {
       content: "";
       position: fixed;
@@ -75,7 +81,6 @@
       animation: shake 0.42s ease-in-out;
     }
 
-    /* Cabeçalho HUD estilo Câmera Corporal / Sobrevivência */
     .hud-header {
       background-color: #060608;
       border-bottom: 1px solid var(--border-color);
@@ -153,7 +158,7 @@
     }
 
     .weapon-box:hover {
-      background: #122132;
+      background: #132234;
     }
 
     .audio-btn {
@@ -166,7 +171,6 @@
       font-size: 0.82rem;
     }
 
-    /* PAINEL SUPERIOR FIXO DE DICAS E PASSO A PASSO */
     .guide-header-box {
       background: linear-gradient(180deg, #160c0e 0%, #0d0d12 100%);
       border-bottom: 1px solid #3b181c;
@@ -213,7 +217,6 @@
       opacity: 0.92;
     }
 
-    /* TELA DE INTRODUÇÃO SOMBRIA */
     .intro-screen {
       padding: 24px;
     }
@@ -280,7 +283,6 @@
       background: linear-gradient(180deg, #b91c1c 0%, #7f1d1d 100%);
     }
 
-    /* ÁREA DO JOGO REALISTA (CANVAS 2D) */
     .canvas-wrapper {
       position: relative;
       width: 100%;
@@ -293,9 +295,9 @@
       width: 100%;
       height: 390px;
       touch-action: none;
+      cursor: pointer;
     }
 
-    /* Barra de feedback / interação abaixo do visor */
     .story-banner {
       background: #08080b;
       border-bottom: 1px solid var(--border-color);
@@ -324,11 +326,6 @@
       box-shadow: 0 0 14px rgba(220, 38, 38, 0.5);
     }
 
-    .action-prompt-btn:hover {
-      background: #b91c1c;
-    }
-
-    /* Modal do Cadeado */
     .padlock-modal {
       position: absolute;
       inset: 0;
@@ -355,7 +352,6 @@
     .padlock-box h3 {
       color: #f59e0b;
       margin-bottom: 6px;
-      font-size: 1.1rem;
     }
 
     .padlock-box p {
@@ -425,7 +421,6 @@
       cursor: pointer;
     }
 
-    /* Tela de Vitória / Derrota */
     .ending-overlay {
       position: absolute;
       inset: 0;
@@ -457,7 +452,6 @@
       margin-bottom: 18px;
     }
 
-    /* Controles inferiores */
     .controls-bar {
       background: #07070a;
       padding: 10px 16px;
@@ -478,11 +472,10 @@
       color: #e4e4e7;
       border: 1px solid #2e2e3a;
       border-radius: 6px;
-      padding: 10px 16px;
-      font-size: 0.9rem;
+      padding: 10px 14px;
+      font-size: 0.88rem;
       font-weight: 700;
       cursor: pointer;
-      transition: background 0.15s, border-color 0.15s;
     }
 
     .ctrl-btn:active,
@@ -519,65 +512,60 @@
 <body>
 
 <div class="game-container" id="gameContainer">
-  <!-- HUD SUPERIOR -->
   <header class="hud-header">
     <div class="game-title">
       <span class="rec-dot"></span>
-      <span>CAM-04 // ESTAÇÃO NORTE</span>
+      <span>ESTAÇÃO NORTE // CAM-04</span>
     </div>
     <div class="hud-stats">
       <div class="clock-box" id="clockDisplay">23:57:00</div>
       <div class="sanity-box" id="sanityDisplay">Sanidade: 100%</div>
-      <div class="weapon-box" id="flashlightToggle" title="Alternar Lanterna (Tecla F)">🔦 Lanterna: ON</div>
-      <button class="audio-btn" id="audioToggle">🔇 Som: OFF</button>
+      <button type="button" class="weapon-box" id="itemToggleBtn" title="Alternar Ferramenta (Tecla Q)">🔦 Lanterna</button>
+      <button type="button" class="audio-btn" id="audioToggle">🔇 Som: OFF</button>
     </div>
   </header>
 
-  <!-- PAINEL SUPERIOR DE DICAS -->
-  <section class="guide-header-box" id="guidePanel">
+  <section class="guide-header-box">
     <div class="guide-top-row">
-      <span class="guide-badge" id="stepBadge">OBJETIVO ATUAL</span>
-      <span class="guide-controls-mini">Mover: A / D ou ◀ ▶ | Interagir: E ou Espaço | Lanterna: F</span>
+      <span class="guide-badge">PASSO A PASSO</span>
+      <span class="guide-controls-mini">Mover: A/D, Setas ou Clique | Interagir: E/Espaço | Trocar Item: Q</span>
     </div>
-    <div class="guide-main-tip" id="guideMainTip">Explore a plataforma abandonada antes que o relógio marque 00:00.</div>
-    <div class="guide-sub-tip" id="guideSubTip">Aproxime-se dos pontos iluminados para investigar pistas e encontrar a saída.</div>
+    <div class="guide-main-tip" id="guideMainTip">Inicie a exploração antes que o relógio marque 00:00.</div>
+    <div class="guide-sub-tip" id="guideSubTip">Você tem 3 minutos para encontrar pistas, abrir o armário e destrancar o portão.</div>
   </section>
 
-  <!-- TELA DE INTRODUÇÃO -->
   <main class="intro-screen" id="introScreen">
     <h1>O Mistério da Estação Abandonada</h1>
     <div class="lore-box">
-      <strong>03 de Novembro — 23:57.</strong> Você acordou nos trilhos da antiga Estação Ferroviária de Vila Nova, desativada há décadas após um acidente inexplicável. As grades externas foram trancadas por fora e uma névoa densa toma conta do túnel. Você tem apenas <strong>3 minutos</strong> até a meia-noite para descobrir o código do armário de emergência, pegar a chave mestra e escapar.
+      <strong>23:57 — Plataforma 04.</strong> Você recobra a consciência no frio de uma estação ferroviária desativada. As grades externas foram trancadas por fora e uma presença parece observar você das sombras. Você tem exatamente <strong>3 minutos</strong> até a meia-noite para descobrir o código do armário de emergência, pegar a chave mestra e escapar.
     </div>
 
     <div class="rules-grid">
       <div class="rule-card">
-        <h3>🔦 Gerencie a Lanterna</h3>
-        <p>No escuro total você não enxerga pistas e sua sanidade cai rapidamente. Mantenha a luz acesa para investigar.</p>
+        <h3>🔦 Lanterna e Ferramentas</h3>
+        <p>Use a Lanterna para enxergar no escuro ou alterne para o Pé de Cabra no HUD superior para forçar obstáculos.</p>
       </div>
       <div class="rule-card">
-        <h3>🔍 Procure Pistas</h3>
-        <p>Inspecione a bilheteria, os bancos e os avisos na parede para descobrir a combinação de 3 dígitos.</p>
+        <h3>🔍 Investigue o Cenário</h3>
+        <p>Caminhe pela plataforma (ou clique onde deseja ir) e examine o Banco, a Bilheteria, o Armário e o Portão.</p>
       </div>
       <div class="rule-card">
-        <h3>⏳ Contra o Tempo</h3>
-        <p>Cada segundo conta. Erros no cadeado causam pânico e consomem tempo precioso.</p>
+        <h3>🧠 Mantenha a Sanidade</h3>
+        <p>Ficar no escuro ou errar a senha do cadeado reduz sua sanidade. Se chegar a 0%, você perde.</p>
       </div>
     </div>
 
-    <button class="start-btn" id="startBtn">ENTRAR NA ESTAÇÃO</button>
+    <button type="button" class="start-btn" id="startBtn">ENTRAR NA ESTAÇÃO</button>
   </main>
 
-  <!-- ÁREA JOGÁVEL -->
   <div id="playArea" class="hidden">
     <div class="canvas-wrapper">
       <canvas id="gameCanvas" width="820" height="390"></canvas>
 
-      <!-- MODAL DO CADEADO -->
       <div class="padlock-modal hidden" id="padlockModal">
         <div class="padlock-box">
           <h3>🔒 Cadeado do Armário</h3>
-          <p>Insira o código de 3 dígitos encontrado na estação:</p>
+          <p>Digite a combinação de 3 dígitos:</p>
           <div class="padlock-digits">
             <div class="digit-control">
               <button type="button" data-idx="0" data-dir="1">▲</button>
@@ -602,31 +590,27 @@
         </div>
       </div>
 
-      <!-- TELA DE FIM DE JOGO -->
       <div class="ending-overlay hidden" id="endingOverlay">
-        <h2 id="endingTitle">VOCÊ NÃO ESCAPOU</h2>
-        <p id="endingText">A meia-noite chegou e as sombras tomaram toda a plataforma.</p>
-        <button class="start-btn" style="max-width: 260px;" id="restartBtn">TENTAR NOVAMENTE</button>
+        <h2 id="endingTitle">FIM DE LINHA</h2>
+        <p id="endingText">A meia-noite chegou.</p>
+        <button type="button" class="start-btn" style="max-width: 260px;" id="restartBtn">JOGAR NOVAMENTE</button>
       </div>
     </div>
 
-    <!-- BARRA DE NARRATIVA E INTERAÇÃO -->
     <div class="story-banner">
-      <span id="storyText">Você está na plataforma principal. O silêncio é ensurdecedor...</span>
-      <button class="action-prompt-btn hidden" id="interactBtn">Investigar [E]</button>
+      <span id="storyText">Você está na plataforma principal. Caminhe para a direita para investigar.</span>
+      <button type="button" class="action-prompt-btn hidden" id="interactBtn">Investigar [E]</button>
     </div>
 
-    <!-- CONTROLES INFERIORES -->
     <div class="controls-bar">
       <div class="dpad">
-        <button class="ctrl-btn" id="btnLeft">◀ Esquerda</button>
-        <button class="ctrl-btn" id="btnRight">Direita ▶</button>
-        <button class="ctrl-btn" id="btnAction">✋ Interagir</button>
+        <button type="button" class="ctrl-btn" id="btnLeft">◀ Esquerda</button>
+        <button type="button" class="ctrl-btn" id="btnRight">Direita ▶</button>
+        <button type="button" class="ctrl-btn" id="btnAction">✋ Interagir</button>
       </div>
       <div class="inventory-strip">
-        <span>Inventário:</span>
-        <span class="inv-slot" id="invNote">📄 Anotação: ???</span>
-        <span class="inv-slot" id="invKey">🗝️ Chave Mestra: Não</span>
+        <span class="inv-slot" id="invNote">📄 Pista: ???</span>
+        <span class="inv-slot" id="invKey">🗝️ Chave: Não</span>
       </div>
     </div>
   </div>
@@ -634,7 +618,6 @@
 
 <script>
   (() => {
-    // Referências DOM
     const gameContainer = document.getElementById('gameContainer');
     const introScreen = document.getElementById('introScreen');
     const playArea = document.getElementById('playArea');
@@ -643,7 +626,7 @@
 
     const clockDisplay = document.getElementById('clockDisplay');
     const sanityDisplay = document.getElementById('sanityDisplay');
-    const flashlightToggle = document.getElementById('flashlightToggle');
+    const itemToggleBtn = document.getElementById('itemToggleBtn');
     const audioToggle = document.getElementById('audioToggle');
 
     const guideMainTip = document.getElementById('guideMainTip');
@@ -665,24 +648,32 @@
     const canvas = document.getElementById('gameCanvas');
     const ctx = canvas.getContext('2d');
 
-    // Estado do jogo
+    // Camada auxiliar fora da tela para iluminação sem artefatos
+    const lightCanvas = document.createElement('canvas');
+    lightCanvas.width = canvas.width;
+    lightCanvas.height = canvas.height;
+    const lightCtx = lightCanvas.getContext('2d');
+
     const SECRET_CODE = [4, 1, 8];
+    const WORLD_WIDTH = 1400;
+
     let state = {};
     let keys = { left: false, right: false };
     let animFrameId = null;
     let timerInterval = null;
 
-    // Áudio procedural simples (Web Audio API)
+    // Sistema de áudio procedural
     let audioCtx = null;
     let audioEnabled = false;
     let droneOsc = null;
 
     function toggleAudio() {
       if (!audioCtx) {
-        audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+        if (AudioContextClass) audioCtx = new AudioContextClass();
       }
       audioEnabled = !audioEnabled;
-      if (audioEnabled) {
+      if (audioEnabled && audioCtx) {
         if (audioCtx.state === 'suspended') audioCtx.resume();
         audioToggle.textContent = '🔊 Som: ON';
         startAmbientDrone();
@@ -697,8 +688,8 @@
       droneOsc = audioCtx.createOscillator();
       const gain = audioCtx.createGain();
       droneOsc.type = 'sawtooth';
-      droneOsc.frequency.value = 48;
-      gain.gain.value = 0.025;
+      droneOsc.frequency.value = 46;
+      gain.gain.value = 0.02;
       droneOsc.connect(gain);
       gain.connect(audioCtx.destination);
       droneOsc.start();
@@ -711,13 +702,13 @@
       }
     }
 
-    function playTone(freq, duration = 0.15, type = 'sine') {
+    function playTone(freq, duration = 0.14, type = 'sine') {
       if (!audioEnabled || !audioCtx) return;
       const osc = audioCtx.createOscillator();
       const gain = audioCtx.createGain();
       osc.type = type;
       osc.frequency.value = freq;
-      gain.gain.setValueAtTime(0.08, audioCtx.currentTime);
+      gain.gain.setValueAtTime(0.07, audioCtx.currentTime);
       gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + duration);
       osc.connect(gain);
       gain.connect(audioCtx.destination);
@@ -731,29 +722,39 @@
       gameContainer.classList.add('shake');
     }
 
-    // Pontos de interesse no cenário (mundo de largura 1400px)
-    const WORLD_WIDTH = 1400;
     const objects = [
       {
         id: 'bench',
         x: 240,
         width: 90,
-        label: 'Banco Quebrado',
-        prompt: 'Vasculhar Banco [E]',
+        label: 'Banco Lacrado',
+        prompt: 'Examinar Banco [E]',
         interact() {
-          if (!state.flashlightOn) {
-            setStory('Está escuro demais para enxergar debaixo dos destroços. Ligue a lanterna!');
+          if (!state.benchBroken) {
+            if (state.equipped !== 'crowbar') {
+              setStory('As tábuas do banco estão pregadas com força. Troque para o Pé de Cabra no topo (tecla Q) para arrombar!');
+              updateGuide('Equipe o Pé de Cabra (clique no botão azul do topo ou aperte Q).', 'Depois interaja novamente com o banco.');
+              return;
+            }
+            state.benchBroken = true;
+            playTone(190, 0.22, 'square');
+            triggerShake();
+            setStory('Você arrombou o banco com o Pé de Cabra! Volte para a Lanterna (Q) para ler o papel escondido lá dentro.');
             return;
           }
-          if (!state.foundPartialClue) {
-            state.foundPartialClue = true;
-            playTone(520, 0.2);
-            setStory('Você encontrou um bilhete rasgado preso na madeira: "O primeiro número é 4... o resto está na bilheteria."');
-            updateGuide('Vá até a Bilheteria Antiga mais à frente.', 'Você já sabe que o primeiro dígito do código é 4.');
-            invNote.textContent = '📄 Anotação: 4 - ? - ?';
+
+          if (state.equipped !== 'flashlight') {
+            setStory('Está escuro demais dentro da caixa do banco. Ligue a Lanterna (tecla Q) para ler.');
+            return;
+          }
+
+          state.foundFirstDigit = true;
+          playTone(540, 0.2);
+          setStory('Bilhete encontrado: "O primeiro número do armário é 4. Os outros dois foram riscados na Bilheteria."');
+          updateGuide('Siga para a direita até a Bilheteria Antiga.', 'Você já descobriu o primeiro dígito: 4.');
+          if (!state.foundFullCode) {
+            invNote.textContent = '📄 Pista: 4 - ? - ?';
             invNote.classList.add('collected');
-          } else {
-            setStory('Apenas tábuas podres e poeira. O bilhete dizia que o primeiro dígito é 4.');
           }
         }
       },
@@ -762,16 +763,16 @@
         x: 560,
         width: 130,
         label: 'Bilheteria Antiga',
-        prompt: 'Examinar Bilheteria [E]',
+        prompt: 'Inspecionar Bilheteria [E]',
         interact() {
-          if (!state.flashlightOn) {
-            setStory('As grades da bilheteria estão imersas na escuridão. Acenda a lanterna.');
+          if (state.equipped !== 'flashlight') {
+            setStory('Você precisa iluminar o interior da bilheteria com a Lanterna (tecla Q).');
             return;
           }
           state.foundFullCode = true;
-          playTone(640, 0.25);
-          setStory('Atrás do vidro estilhaçado há uma marcação arranhada na parede: "ÚLTIMO TREM: 4 - 1 - 8".');
-          updateGuide('Código completo descoberto: 4 - 1 - 8!', 'Siga para a direita até o Armário de Emergência para destrancá-lo.');
+          playTone(660, 0.25);
+          setStory('Arranhado na parede interna da bilheteria: "CÓDIGO DE EMERGÊNCIA: 4 - 1 - 8".');
+          updateGuide('Senha completa: 4 - 1 - 8! Vá até o Armário Vermelho.', 'Use o código 418 no cadeado para pegar a Chave Mestra.');
           invNote.textContent = '📄 Código: 4 - 1 - 8';
           invNote.classList.add('collected');
         }
@@ -784,11 +785,11 @@
         prompt: 'Abrir Cadeado [E]',
         interact() {
           if (state.hasKey) {
-            setStory('O armário já está aberto. Você já pegou a Chave Mestra.');
+            setStory('O armário já está aberto e vazio. Você já está com a Chave Mestra.');
             return;
           }
-          if (!state.flashlightOn) {
-            setStory('Você não consegue enxergar os números do cadeado no escuro.');
+          if (state.equipped !== 'flashlight') {
+            setStory('Está escuro demais para ver os números do cadeado. Equipe a Lanterna (Q).');
             return;
           }
           openPadlock();
@@ -796,28 +797,27 @@
       },
       {
         id: 'exitGate',
-        x: 1260,
+        x: 1250,
         width: 100,
         label: 'Portão de Saída',
-        prompt: 'Abrir Portão [E]',
+        prompt: 'Destrancar Portão [E]',
         interact() {
           if (!state.hasKey) {
-            playTone(150, 0.2, 'sawtooth');
+            playTone(140, 0.2, 'sawtooth');
             triggerShake();
-            setStory('O portão está trancado com uma corrente pesada. Você precisa da Chave Mestra do armário!');
-            updateGuide('Encontre a Chave Mestra antes da meia-noite.', 'Abra o Armário de Emergência usando o código da bilheteria.');
+            setStory('O portão está trancado com corrente de aço. Nem o Pé de Cabra quebra isso — você precisa da Chave Mestra!');
+            updateGuide('Encontre a Chave Mestra no Armário de Emergência.', 'Descubra o código na Bilheteria e abra o armário.');
           } else {
-            playTone(780, 0.4);
+            playTone(820, 0.4);
             endGame(true);
           }
         }
       }
     ];
 
-    // Partículas de poeira
-    const dustParticles = Array.from({ length: 45 }, () => ({
+    const dustParticles = Array.from({ length: 40 }, () => ({
       x: Math.random() * WORLD_WIDTH,
-      y: Math.random() * 360,
+      y: Math.random() * 350,
       r: Math.random() * 1.8 + 0.5,
       vx: (Math.random() - 0.5) * 0.3,
       vy: (Math.random() - 0.5) * 0.2
@@ -826,32 +826,34 @@
     function resetGame() {
       state = {
         running: true,
-        timeLeft: 180, // 3 minutos (23:57:00 até 00:00:00)
+        timeLeft: 180,
         sanity: 100,
-        flashlightOn: true,
+        equipped: 'flashlight', // 'flashlight' ou 'crowbar'
         playerX: 110,
-        facing: 1, // 1 direita, -1 esquerda
+        targetX: null,
+        facing: 1,
         walkCycle: 0,
-        foundPartialClue: false,
+        benchBroken: false,
+        foundFirstDigit: false,
         foundFullCode: false,
         hasKey: false,
         padlockDigits: [0, 0, 0],
         activeObject: null
       };
 
-      invNote.textContent = '📄 Anotação: ???';
+      itemToggleBtn.textContent = '🔦 Lanterna';
+      invNote.textContent = '📄 Pista: ???';
       invNote.classList.remove('collected');
-      invKey.textContent = '🗝️ Chave Mestra: Não';
+      invKey.textContent = '🗝️ Chave: Não';
       invKey.classList.remove('collected');
 
-      flashlightToggle.textContent = '🔦 Lanterna: ON';
       padlockModal.classList.add('hidden');
       endingOverlay.classList.add('hidden');
 
       updateClockUI();
       updateSanityUI();
-      setStory('Você está na plataforma principal. O relógio marca 23:57. Encontre uma forma de escapar.');
-      updateGuide('Explore a estação para encontrar pistas.', 'Caminhe para a direita e investigue os objetos ao longo da plataforma.');
+      setStory('Você está na plataforma principal. Caminhe para a direita e examine o Banco Lacrado.');
+      updateGuide('Passo 1: Vá até o Banco Lacrado à direita.', 'Use A/D, as setas, os botões abaixo ou clique direto no cenário.');
 
       if (timerInterval) clearInterval(timerInterval);
       timerInterval = setInterval(gameTick, 1000);
@@ -866,19 +868,18 @@
       state.timeLeft--;
       updateClockUI();
 
-      // Perda de sanidade no escuro
-      if (!state.flashlightOn) {
-        state.sanity = Math.max(0, state.sanity - 4);
-        if (state.sanity % 12 === 0) triggerShake();
+      // Sem lanterna equipada, a sanidade cai gradualmente
+      if (state.equipped !== 'flashlight') {
+        state.sanity = Math.max(0, state.sanity - 3);
       } else {
         state.sanity = Math.min(100, state.sanity + 1);
       }
       updateSanityUI();
 
       if (state.sanity <= 0) {
-        endGame(false, 'Sua mente sucumbiu à escuridão e ao pânico antes mesmo da meia-noite.');
+        endGame(false, 'Você ficou tempo demais no escuro e o pânico consumiu sua mente.');
       } else if (state.timeLeft <= 0) {
-        endGame(false, 'O relógio bateu 00:00. As portas se selaram para sempre com você dentro.');
+        endGame(false, 'O relógio bateu 00:00. As grades da estação se fecharam definitivamente.');
       }
     }
 
@@ -889,10 +890,8 @@
       const minutes = Math.floor((totalSeconds % 3600) / 60);
       const seconds = totalSeconds % 60;
 
-      const hh = String(hours).padStart(2, '0');
-      const mm = String(minutes).padStart(2, '0');
-      const ss = String(seconds).padStart(2, '0');
-      clockDisplay.textContent = `${hh}:${mm}:${ss}`;
+      clockDisplay.textContent =
+        `${String(hours).padStart(2, '0')}:${String(minutes).padStart(2, '0')}:${String(seconds).padStart(2, '0')}`;
     }
 
     function updateSanityUI() {
@@ -909,14 +908,13 @@
       guideSubTip.textContent = sub;
     }
 
-    function toggleFlashlight() {
+    function toggleEquippedItem() {
       if (!state.running) return;
-      state.flashlightOn = !state.flashlightOn;
-      flashlightToggle.textContent = state.flashlightOn ? '🔦 Lanterna: ON' : '🌑 Lanterna: OFF';
-      playTone(state.flashlightOn ? 440 : 280, 0.08);
+      state.equipped = state.equipped === 'flashlight' ? 'crowbar' : 'flashlight';
+      itemToggleBtn.textContent = state.equipped === 'flashlight' ? '🔦 Lanterna' : ' crowbar' && '🛠️ Pé de Cabra';
+      playTone(state.equipped === 'flashlight' ? 460 : 260, 0.08);
     }
 
-    // Cadeado
     function openPadlock() {
       state.padlockDigits = [0, 0, 0];
       updatePadlockUI();
@@ -944,20 +942,20 @@
       if (isCorrect) {
         padlockModal.classList.add('hidden');
         state.hasKey = true;
-        playTone(660, 0.3);
-        invKey.textContent = '🗝️ Chave Mestra: Sim';
+        playTone(700, 0.3);
+        invKey.textContent = '🗝️ Chave: Sim';
         invKey.classList.add('collected');
-        setStory('O cadeado abriu! Dentro do armário estava a Chave Mestra do Portão Norte.');
-        updateGuide('Corra para o Portão de Saída à direita!', 'Você está com a chave. Destranque o portão antes que o tempo acabe.');
+        setStory('O cadeado abriu! Você pegou a Chave Mestra dentro do armário.');
+        updateGuide('Corra até o Portão de Saída na extremidade direita!', 'Interaja com o portão para escapar antes da meia-noite.');
       } else {
-        playTone(120, 0.3, 'sawtooth');
+        playTone(120, 0.28, 'sawtooth');
         triggerShake();
         state.sanity = Math.max(0, state.sanity - 10);
         updateSanityUI();
-        setStory('Código incorreto! O barulho metálico ecoou pela estação e aumentou sua tensão (-10% Sanidade).');
+        setStory('Senha incorreta! O estalo metálico ecoou pelos túneis (-10% Sanidade).');
         if (state.sanity <= 0) {
           padlockModal.classList.add('hidden');
-          endGame(false, 'O pânico tomou conta de você após errar o código no escuro.');
+          endGame(false, 'Você entrou em pânico após errar o cadeado nas sombras.');
         }
       }
     });
@@ -973,52 +971,56 @@
       }
     }
 
-    function endGame(victory, customReason = '') {
+    function endGame(victory, reason = '') {
       state.running = false;
       clearInterval(timerInterval);
       endingOverlay.classList.remove('hidden');
 
       if (victory) {
         endingOverlay.classList.add('victory');
-        endingTitle.textContent = 'VOCÊ ESCAPOU DA ESTAÇÃO!';
-        endingText.textContent = `Com a Chave Mestra em mãos, você abriu o portão enferrujado faltando ${state.timeLeft} segundos para a meia-noite e deixou o nevoeiro para trás.`;
+        endingTitle.textContent = 'VOCÊ ESCAPOU!';
+        endingText.textContent = `Você destrancou o portão faltando ${state.timeLeft} segundos para a meia-noite e sobreviveu ao mistério da estação.`;
       } else {
         endingOverlay.classList.remove('victory');
         endingTitle.textContent = 'FIM DE LINHA';
-        endingText.textContent = customReason;
+        endingText.textContent = reason;
       }
     }
 
-    // Atualização física e renderização no Canvas
     function updatePhysics() {
       if (!state.running || !padlockModal.classList.contains('hidden')) return;
 
-      const speed = 3.4;
+      const speed = 3.6;
       let moving = false;
 
       if (keys.left) {
+        state.targetX = null;
         state.playerX -= speed;
         state.facing = -1;
         moving = true;
-      }
-      if (keys.right) {
+      } else if (keys.right) {
+        state.targetX = null;
         state.playerX += speed;
         state.facing = 1;
         moving = true;
+      } else if (state.targetX !== null) {
+        const diff = state.targetX - state.playerX;
+        if (Math.abs(diff) > 4) {
+          state.facing = diff > 0 ? 1 : -1;
+          state.playerX += state.facing * speed;
+          moving = true;
+        } else {
+          state.targetX = null;
+        }
       }
 
       state.playerX = Math.max(50, Math.min(WORLD_WIDTH - 60, state.playerX));
-      if (moving) {
-        state.walkCycle += 0.18;
-      } else {
-        state.walkCycle = 0;
-      }
+      state.walkCycle = moving ? state.walkCycle + 0.2 : 0;
 
-      // Verifica proximidade com objetos
       let foundObj = null;
       for (const obj of objects) {
         const objCenter = obj.x + obj.width / 2;
-        if (Math.abs(state.playerX - objCenter) < 68) {
+        if (Math.abs(state.playerX - objCenter) < 70) {
           foundObj = obj;
           break;
         }
@@ -1036,120 +1038,121 @@
     function drawScene() {
       const W = canvas.width;
       const H = canvas.height;
-
-      // Câmera acompanha o jogador suavemente
       const camX = Math.max(0, Math.min(WORLD_WIDTH - W, state.playerX - W / 2));
 
       ctx.clearRect(0, 0, W, H);
 
-      // Fundo parede da estação
+      // Parede de fundo
       const wallGrad = ctx.createLinearGradient(0, 0, 0, H);
-      wallGrad.addColorStop(0, '#09090d');
-      wallGrad.addColorStop(0.75, '#14141c');
-      wallGrad.addColorStop(1, '#070709');
+      wallGrad.addColorStop(0, '#0c0c12');
+      wallGrad.addColorStop(0.75, '#191924');
+      wallGrad.addColorStop(1, '#09090d');
       ctx.fillStyle = wallGrad;
       ctx.fillRect(0, 0, W, H);
 
       ctx.save();
       ctx.translate(-camX, 0);
 
-      // Pilares e azulejos de fundo
+      // Pilares
       for (let x = 80; x < WORLD_WIDTH; x += 220) {
-        ctx.fillStyle = '#0e0e14';
-        ctx.fillRect(x, 30, 34, 295);
-        ctx.fillStyle = '#1b1b24';
-        ctx.fillRect(x + 4, 30, 6, 295);
-
-        // Luminária quebrada no teto
-        ctx.fillStyle = '#272732';
-        ctx.fillRect(x + 95, 22, 42, 8);
+        ctx.fillStyle = '#111118';
+        ctx.fillRect(x, 25, 36, 300);
+        ctx.fillStyle = '#22222f';
+        ctx.fillRect(x + 5, 25, 6, 300);
       }
 
       // Placa da estação
-      ctx.fillStyle = '#161b26';
-      ctx.strokeStyle = '#334155';
+      ctx.fillStyle = '#172033';
+      ctx.strokeStyle = '#475569';
       ctx.lineWidth = 2;
-      ctx.fillRect(150, 75, 190, 42);
-      ctx.strokeRect(150, 75, 190, 42);
-      ctx.fillStyle = '#cbd5e1';
+      ctx.fillRect(140, 75, 200, 42);
+      ctx.strokeRect(140, 75, 200, 42);
+      ctx.fillStyle = '#e2e8f0';
       ctx.font = 'bold 14px monospace';
-      ctx.fillText('ESTAÇÃO VILA NORTE', 168, 101);
+      ctx.fillText('ESTAÇÃO VILA NORTE', 162, 101);
 
-      // Chão / Plataforma
-      ctx.fillStyle = '#18181f';
+      // Plataforma / Chão
+      ctx.fillStyle = '#1e1e26';
       ctx.fillRect(0, 325, WORLD_WIDTH, 65);
       ctx.fillStyle = '#eab308';
-      ctx.fillRect(0, 325, WORLD_WIDTH, 4); // Faixa amarela de segurança
+      ctx.fillRect(0, 325, WORLD_WIDTH, 4);
 
-      // Desenhar objetos interativos
-      // 1. Banco quebrado
-      ctx.fillStyle = '#451a03';
-      ctx.fillRect(240, 290, 90, 10);
-      ctx.fillRect(250, 300, 10, 25);
-      ctx.fillRect(310, 300, 10, 25);
+      // 1. Banco Lacrado
+      ctx.fillStyle = state.benchBroken ? '#3f2305' : '#78350f';
+      ctx.fillRect(240, 285, 90, 40);
+      if (!state.benchBroken) {
+        ctx.strokeStyle = '#d97706';
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.moveTo(242, 287);
+        ctx.lineTo(328, 323);
+        ctx.moveTo(328, 287);
+        ctx.lineTo(242, 323);
+        ctx.stroke();
+      } else {
+        ctx.fillStyle = '#f8fafc';
+        ctx.fillRect(275, 305, 18, 12); // Papel visível dentro
+      }
 
       // 2. Bilheteria
-      ctx.fillStyle = '#1e1b18';
-      ctx.fillRect(560, 175, 130, 150);
-      ctx.strokeStyle = '#52525b';
-      ctx.lineWidth = 3;
-      ctx.strokeRect(560, 175, 130, 150);
-      // Janela com grades
-      ctx.fillStyle = '#09090b';
-      ctx.fillRect(580, 200, 90, 65);
+      ctx.fillStyle = '#231f1d';
+      ctx.fillRect(560, 170, 130, 155);
       ctx.strokeStyle = '#71717a';
+      ctx.lineWidth = 3;
+      ctx.strokeRect(560, 170, 130, 155);
+      ctx.fillStyle = '#09090b';
+      ctx.fillRect(580, 195, 90, 65);
+      ctx.strokeStyle = '#a1a1aa';
       ctx.lineWidth = 2;
       for (let gx = 592; gx < 670; gx += 14) {
         ctx.beginPath();
-        ctx.moveTo(gx, 200);
-        ctx.lineTo(gx, 265);
+        ctx.moveTo(gx, 195);
+        ctx.lineTo(gx, 260);
         ctx.stroke();
       }
 
       // 3. Armário de Emergência
-      ctx.fillStyle = state.hasKey ? '#14532d' : '#7f1d1d';
-      ctx.fillRect(920, 195, 85, 130);
-      ctx.strokeStyle = '#a1a1aa';
+      ctx.fillStyle = state.hasKey ? '#14532d' : '#991b1b';
+      ctx.fillRect(920, 190, 85, 135);
+      ctx.strokeStyle = '#cbd5e1';
       ctx.lineWidth = 2;
-      ctx.strokeRect(920, 195, 85, 130);
-      // Cadeado
+      ctx.strokeRect(920, 190, 85, 135);
       if (!state.hasKey) {
         ctx.fillStyle = '#f59e0b';
-        ctx.fillRect(932, 255, 12, 15);
+        ctx.fillRect(932, 252, 14, 18);
       }
 
       // 4. Portão de Saída
       ctx.fillStyle = '#09090b';
-      ctx.fillRect(1260, 145, 100, 180);
-      ctx.strokeStyle = state.hasKey ? '#10b981' : '#dc2626';
+      ctx.fillRect(1250, 140, 100, 185);
+      ctx.strokeStyle = state.hasKey ? '#10b981' : '#ef4444';
       ctx.lineWidth = 3;
-      ctx.strokeRect(1260, 145, 100, 180);
-      for (let bx = 1275; bx < 1355; bx += 16) {
+      ctx.strokeRect(1250, 140, 100, 185);
+      for (let bx = 1265; bx < 1345; bx += 16) {
         ctx.beginPath();
-        ctx.moveTo(bx, 145);
+        ctx.moveTo(bx, 140);
         ctx.lineTo(bx, 325);
         ctx.stroke();
       }
 
-      // Indicador sutil acima do objeto próximo
-      if (state.activeObject && state.flashlightOn) {
-        const obj = state.activeObject;
-        ctx.fillStyle = '#fef08a';
-        ctx.font = 'bold 12px sans-serif';
-        ctx.textAlign = 'center';
-        ctx.fillText(`▼ ${obj.label}`, obj.x + obj.width / 2, 135);
-        ctx.textAlign = 'left';
+      // Rótulos dos objetos
+      ctx.font = 'bold 12px sans-serif';
+      ctx.textAlign = 'center';
+      for (const obj of objects) {
+        const isNear = state.activeObject && state.activeObject.id === obj.id;
+        ctx.fillStyle = isNear ? '#fde047' : 'rgba(228, 228, 231, 0.65)';
+        ctx.fillText(isNear ? `▼ ${obj.label}` : obj.label, obj.x + obj.width / 2, 130);
       }
+      ctx.textAlign = 'left';
 
-      // Jogador (Silhueta estilizada)
+      // Jogador
       const px = state.playerX;
       const py = 325;
       const bob = Math.sin(state.walkCycle) * 3;
-
-      // Pernas
-      ctx.strokeStyle = '#334155';
-      ctx.lineWidth = 6;
       const legOffset = Math.sin(state.walkCycle) * 10;
+
+      ctx.strokeStyle = '#475569';
+      ctx.lineWidth = 6;
       ctx.beginPath();
       ctx.moveTo(px, py - 42);
       ctx.lineTo(px - legOffset, py);
@@ -1157,28 +1160,35 @@
       ctx.lineTo(px + legOffset, py);
       ctx.stroke();
 
-      // Tronco / Casaco
       ctx.fillStyle = '#1e293b';
       ctx.fillRect(px - 11, py - 82 + bob, 22, 44);
 
-      // Cabeça
-      ctx.fillStyle = '#cbd5e1';
+      ctx.fillStyle = '#e2e8f0';
       ctx.beginPath();
       ctx.arc(px, py - 94 + bob, 10, 0, Math.PI * 2);
       ctx.fill();
 
-      // Braço segurando lanterna
-      const handX = px + state.facing * 18;
+      const handX = px + state.facing * 20;
       const handY = py - 66 + bob;
-      ctx.strokeStyle = '#475569';
+      ctx.strokeStyle = '#64748b';
       ctx.lineWidth = 5;
       ctx.beginPath();
       ctx.moveTo(px, py - 74 + bob);
       ctx.lineTo(handX, handY);
       ctx.stroke();
 
-      // Partículas de poeira
-      ctx.fillStyle = 'rgba(255, 255, 255, 0.22)';
+      // Desenha o Pé de Cabra se estiver equipado
+      if (state.equipped === 'crowbar') {
+        ctx.strokeStyle = '#ef4444';
+        ctx.lineWidth = 4;
+        ctx.beginPath();
+        ctx.moveTo(handX, handY + 4);
+        ctx.lineTo(handX + state.facing * 18, handY - 14);
+        ctx.stroke();
+      }
+
+      // Poeira
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.25)';
       for (const p of dustParticles) {
         p.x += p.vx;
         p.y += p.vy;
@@ -1191,35 +1201,49 @@
 
       ctx.restore();
 
-      // CAMADA DE ESCURIDÃO E CONE DA LANTERNA
+      // ILUMINAÇÃO LIMPA (sem buracos pretos de overdraw)
       const screenPlayerX = state.playerX - camX;
-      const screenHandX = screenPlayerX + state.facing * 18;
+      const screenHandX = screenPlayerX + state.facing * 20;
       const screenHandY = 325 - 66 + bob;
 
-      ctx.save();
-      ctx.fillStyle = state.flashlightOn ? 'rgba(2, 2, 4, 0.86)' : 'rgba(1, 1, 2, 0.97)';
-      ctx.beginPath();
-      ctx.rect(0, 0, W, H);
+      lightCtx.globalCompositeOperation = 'source-over';
+      lightCtx.clearRect(0, 0, W, H);
+      lightCtx.fillStyle = state.equipped === 'flashlight' ? 'rgba(2, 2, 5, 0.84)' : 'rgba(2, 2, 5, 0.94)';
+      lightCtx.fillRect(0, 0, W, H);
 
-      if (state.flashlightOn) {
-        // Recorta a aura ao redor do jogador e o cone de luz
-        const beamLength = 310;
-        const beamSpread = 105;
+      lightCtx.globalCompositeOperation = 'destination-out';
+
+      // Aura ao redor do jogador
+      const auraGrad = lightCtx.createRadialGradient(screenPlayerX, 275, 15, screenPlayerX, 275, 85);
+      auraGrad.addColorStop(0, 'rgba(0, 0, 0, 1)');
+      auraGrad.addColorStop(1, 'rgba(0, 0, 0, 0)');
+      lightCtx.fillStyle = auraGrad;
+      lightCtx.beginPath();
+      lightCtx.arc(screenPlayerX, 275, 85, 0, Math.PI * 2);
+      lightCtx.fill();
+
+      // Cone da lanterna
+      if (state.equipped === 'flashlight') {
+        const beamLength = 340;
+        const beamSpread = 120;
         const tipX = screenHandX + state.facing * beamLength;
 
-        ctx.moveTo(screenHandX, screenHandY);
-        ctx.lineTo(tipX, screenHandY - beamSpread);
-        ctx.lineTo(tipX, screenHandY + beamSpread);
-        ctx.closePath();
+        const coneGrad = lightCtx.createLinearGradient(screenHandX, screenHandY, tipX, screenHandY);
+        coneGrad.addColorStop(0, 'rgba(0, 0, 0, 1)');
+        coneGrad.addColorStop(0.85, 'rgba(0, 0, 0, 0.85)');
+        coneGrad.addColorStop(1, 'rgba(0, 0, 0, 0)');
 
-        ctx.arc(screenPlayerX, 275, 58, 0, Math.PI * 2, true);
-      } else {
-        // Apenas uma penumbra mínima em volta do personagem
-        ctx.arc(screenPlayerX, 275, 34, 0, Math.PI * 2, true);
+        lightCtx.fillStyle = coneGrad;
+        lightCtx.beginPath();
+        lightCtx.moveTo(screenHandX, screenHandY - 6);
+        lightCtx.lineTo(tipX, screenHandY - beamSpread);
+        lightCtx.lineTo(tipX, screenHandY + beamSpread);
+        lightCtx.lineTo(screenHandX, screenHandY + 6);
+        lightCtx.closePath();
+        lightCtx.fill();
       }
 
-      ctx.fill('evenodd');
-      ctx.restore();
+      ctx.drawImage(lightCanvas, 0, 0);
     }
 
     function renderLoop() {
@@ -1230,7 +1254,25 @@
       }
     }
 
-    // Eventos de teclado
+    // Clique/toque direto no canvas para andar ou interagir
+    canvas.addEventListener('pointerdown', (e) => {
+      if (!state.running || !padlockModal.classList.contains('hidden')) return;
+      const rect = canvas.getBoundingClientRect();
+      const scaleX = canvas.width / rect.width;
+      const clickX = (e.clientX - rect.left) * scaleX;
+      const camX = Math.max(0, Math.min(WORLD_WIDTH - canvas.width, state.playerX - canvas.width / 2));
+      const worldClickX = clickX + camX;
+
+      if (state.activeObject) {
+        const objCenter = state.activeObject.x + state.activeObject.width / 2;
+        if (Math.abs(worldClickX - objCenter) < 65) {
+          interactCurrent();
+          return;
+        }
+      }
+      state.targetX = worldClickX;
+    });
+
     window.addEventListener('keydown', (e) => {
       if (e.key === 'ArrowLeft' || e.key === 'a' || e.key === 'A') keys.left = true;
       if (e.key === 'ArrowRight' || e.key === 'd' || e.key === 'D') keys.right = true;
@@ -1240,7 +1282,9 @@
           interactCurrent();
         }
       }
-      if (e.key === 'f' || e.key === 'F') toggleFlashlight();
+      if (e.key === 'q' || e.key === 'Q' || e.key === 'f' || e.key === 'F') {
+        toggleEquippedItem();
+      }
     });
 
     window.addEventListener('keyup', (e) => {
@@ -1248,7 +1292,6 @@
       if (e.key === 'ArrowRight' || e.key === 'd' || e.key === 'D') keys.right = false;
     });
 
-    // Botões na tela (Mouse e Touch)
     function bindHoldButton(btn, keyName) {
       const down = (e) => { e.preventDefault(); keys[keyName] = true; btn.classList.add('active'); };
       const up = (e) => { e.preventDefault(); keys[keyName] = false; btn.classList.remove('active'); };
@@ -1264,7 +1307,7 @@
 
     document.getElementById('btnAction').addEventListener('click', interactCurrent);
     interactBtn.addEventListener('click', interactCurrent);
-    flashlightToggle.addEventListener('click', toggleFlashlight);
+    itemToggleBtn.addEventListener('click', toggleEquippedItem);
     audioToggle.addEventListener('click', toggleAudio);
 
     startBtn.addEventListener('click', () => {
@@ -1278,3 +1321,5 @@
 </script>
 </body>
 </html>
+
+```
